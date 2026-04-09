@@ -1,0 +1,1789 @@
+<!-- Created: 2026-04-08 17:20:23 -->
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SafeIntelligence — 외부 공격 표면 관리 · 다크웹 유출 탐지</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard-jp.min.css" />
+  <style>
+    /* ─── Design Tokens ─── */
+    :root {
+      --bg-base:       #090B14;
+      --bg-section:    #090B14;
+      --bg-card:       #0e1525;
+      --bg-input:      #0d1424;
+      --bg-sidebar:    #0d1424;
+      --text-primary:  #ffffff;
+      --text-secondary:#8a9bbf;
+      --text-muted:    #3d4f68;
+      --text-light:    #dde3ee;
+      --accent-blue:   #0E6AFF;
+      --accent-green:  #4caf7d;
+      --accent-purple: #9b72f5;
+      --accent-red:    #f04e6a;
+      --accent-orange: #f5823a;
+      --accent-yellow: #e8b84b;
+      --accent-asm:    #4a90d9;
+      --border-subtle: rgba(255,255,255,0.08);
+      --border-card:   rgba(255,255,255,0.08);
+      --max-w: 1160px;
+      --radius-sm: 6px;
+      --radius-md: 10px;
+      --radius-lg: 16px;
+      --radius-xl: 20px;
+    }
+
+    /* ─── Section Sparkle ─── */
+    .sparkle-wrap {
+      position: relative;
+      overflow: hidden;
+    }
+    .sparkle-wrap > .section-sparkle {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 0;
+      pointer-events: none;
+    }
+    .sparkle-wrap > *:not(.section-sparkle) {
+      position: relative;
+      z-index: 1;
+    }
+
+    /* ─── Reset ─── */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    html { scroll-behavior: smooth; }
+    body {
+      font-family: 'Pretendard JP', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      background: var(--bg-base);
+      color: var(--text-primary);
+      line-height: 1.6;
+      -webkit-font-smoothing: antialiased;
+    }
+    a { text-decoration: none; color: inherit; }
+    button { cursor: pointer; border: none; font-family: inherit; }
+
+    /* ─── Layout ─── */
+    .container {
+      max-width: var(--max-w);
+      margin: 0 auto;
+      padding: 0 32px;
+    }
+
+    /* ─── NAV ─── */
+    nav {
+      position: fixed;
+      top: 20px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 100;
+      width: calc(100% - 80px);
+      max-width: 1100px;
+      background: rgba(8,12,20,0.7);
+      backdrop-filter: blur(20px);
+      -webkit-backdrop-filter: blur(20px);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-xl);
+    }
+    .nav-inner {
+      padding: 0 24px;
+      height: 56px;
+      display: flex;
+      align-items: center;
+      gap: 32px;
+    }
+    .nav-logo {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      /* Headline 2/Bold: 17px, 600 */
+      font-size: 17px;
+      font-weight: 600;
+      color: var(--text-primary);
+      flex-shrink: 0;
+    }
+    .nav-logo-icon {
+      width: 30px;
+      height: 30px;
+      background: var(--accent-blue);
+      border-radius: 8px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 15px;
+    }
+    .nav-links {
+      display: flex;
+      gap: 28px;
+      flex: 1;
+    }
+    .nav-links a {
+      /* Label 1/Normal - Medium: 14px, 500 */
+      font-size: 14px;
+      font-weight: 500;
+      color: var(--text-secondary);
+      transition: color 0.2s;
+    }
+    .nav-links a:hover { color: var(--text-primary); }
+    .nav-cta { margin-left: auto; flex-shrink: 0; }
+    .btn-primary {
+      background: var(--accent-blue);
+      color: #fff;
+      /* Label 1/Normal - Bold: 14px, 600 */
+      font-size: 14px;
+      font-weight: 600;
+      padding: 10px 20px;
+      border-radius: var(--radius-md);
+      transition: opacity 0.2s, transform 0.2s;
+    }
+    .btn-primary:hover { opacity: 0.9; transform: translateY(-1px); }
+
+    /* ─── HERO ─── */
+    .hero {
+      position: relative;
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      padding: 120px 20px 80px;
+      overflow: hidden;
+    }
+    .hero-bg {
+      position: absolute;
+      inset: 0;
+      z-index: 0;
+      pointer-events: none;
+      overflow: hidden;
+    }
+    .hero-bg > div {
+      position: absolute;
+      inset: 0;
+      width: 100% !important;
+      height: 100% !important;
+    }
+    #hero-canvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+    }
+    .hero-inner {
+      position: relative;
+      z-index: 1;
+      width: 100%;
+      max-width: 700px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      text-align: center;
+    }
+    /* Tagline badge — XTRACT "New" pill style */
+    .hero-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      background: rgba(14,106,255,0.18);
+      border: 1px solid rgba(14,106,255,0.45);
+      color: #fff;
+      /* Label 2/Medium: 13px, 500 */
+      font-size: 13px;
+      font-weight: 500;
+      padding: 6px 16px;
+      border-radius: 100px;
+      margin-bottom: 32px;
+      backdrop-filter: blur(6px);
+    }
+    .hero-badge .dot {
+      width: 6px;
+      height: 6px;
+      background: var(--accent-blue);
+      border-radius: 50%;
+      box-shadow: 0 0 6px var(--accent-blue);
+      flex-shrink: 0;
+    }
+    /* Headline — Display 1/Bold: 56px, 700 */
+    .hero h1 {
+      font-size: 56px;
+      font-weight: 700;
+      line-height: 1.25;
+      letter-spacing: -0.5px;
+      color: var(--text-primary);
+      margin-bottom: 24px;
+      word-break: keep-all;
+    }
+    /* Description — Body 1/Normal - Regular: 16px, 400 */
+    .hero-desc {
+      font-size: 16px;
+      font-weight: 400;
+      color: var(--text-secondary);
+      line-height: 1.7;
+      margin-bottom: 44px;
+      max-width: 540px;
+      word-break: keep-all;
+    }
+    /* CTA buttons row */
+    .hero-cta-row {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      margin-bottom: 52px;
+    }
+    .btn-hero-primary {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      background: var(--accent-blue);
+      color: #fff;
+      /* Body 2/Normal - Bold: 15px, 600 */
+      font-size: 15px;
+      font-weight: 600;
+      padding: 13px 26px;
+      border-radius: var(--radius-md);
+      transition: opacity 0.2s, transform 0.2s;
+    }
+    .btn-hero-primary:hover { opacity: 0.9; transform: translateY(-2px); }
+    .btn-hero-secondary {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      background: rgba(255,255,255,0.06);
+      border: 1px solid var(--border-subtle);
+      color: #fff;
+      /* Body 2/Normal - Regular: 15px, 400 */
+      font-size: 15px;
+      font-weight: 400;
+      padding: 13px 26px;
+      border-radius: var(--radius-md);
+      cursor: pointer;
+      font-family: inherit;
+      transition: background 0.2s, transform 0.2s;
+    }
+    .btn-hero-secondary:hover { background: rgba(255,255,255,0.1); transform: translateY(-2px); }
+    /* Footer: status + pill form */
+    .hero-footer {
+      width: 100%;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 16px;
+    }
+    .hero-status {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      /* Label 2/Regular: 13px, 400 */
+      font-size: 13px;
+      font-weight: 400;
+      color: var(--text-secondary);
+    }
+    .hero-live-badge {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+    }
+    .hero-live-dot {
+      width: 7px;
+      height: 7px;
+      background: var(--accent-green);
+      border-radius: 50%;
+      box-shadow: 0 0 6px var(--accent-green);
+      animation: livePulse 1.5s ease-in-out infinite;
+    }
+    @keyframes livePulse {
+      0%, 100% { opacity: 1; }
+      50%       { opacity: 0.3; }
+    }
+    /* Pill email form */
+    .hero-pill {
+      width: 100%;
+      max-width: 480px;
+      display: flex;
+      align-items: center;
+      background: rgba(255,255,255,0.06);
+      border: 1px solid var(--border-subtle);
+      border-radius: 100px;
+      padding: 8px 8px 8px 22px;
+      backdrop-filter: blur(10px);
+      transition: border-color 0.2s;
+    }
+    .hero-pill:focus-within { border-color: rgba(14,106,255,0.5); }
+    .hero-pill input {
+      flex: 1;
+      background: none;
+      border: none;
+      outline: none;
+      /* Body 2/Normal - Regular: 15px, 400 */
+      font-size: 15px;
+      font-weight: 400;
+      font-family: inherit;
+      color: var(--text-secondary);
+    }
+    .hero-pill input::placeholder { color: var(--text-muted); }
+    .hero-pill-btn {
+      background: var(--accent-blue);
+      color: #fff;
+      /* Label 2/Bold: 13px, 600 */
+      font-size: 13px;
+      font-weight: 600;
+      padding: 10px 22px;
+      border-radius: 50px;
+      border: none;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: opacity 0.2s;
+      font-family: inherit;
+    }
+    .hero-pill-btn:hover { opacity: 0.85; }
+
+    /* ─── SECTION HEADER ─── */
+    .section-label {
+      display: inline-block;
+      /* Caption 1/Medium: 12px, 500 */
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--text-secondary);
+      background: rgba(255,255,255,0.06);
+      border: 1px solid var(--border-subtle);
+      padding: 5px 14px;
+      border-radius: 100px;
+      margin-bottom: 24px;
+    }
+    .section-subtitle {
+      /* Label 1/Normal - Regular: 14px, 400 */
+      font-size: 14px;
+      font-weight: 400;
+      color: var(--text-secondary);
+      margin-bottom: 10px;
+    }
+    .section-title {
+      /* Display 2/Bold: 40px, 700 */
+      font-size: 40px;
+      font-weight: 700;
+      letter-spacing: -0.5px;
+      color: var(--text-primary);
+      line-height: 1.2;
+      margin-bottom: 20px;
+    }
+    .section-desc {
+      /* Body 1/Normal - Regular: 16px, 400 */
+      font-size: 16px;
+      font-weight: 400;
+      color: var(--text-secondary);
+      line-height: 1.7;
+      max-width: 580px;
+    }
+    .section-header { margin-bottom: 60px; }
+
+    /* ─── 위협 현황 ─── */
+    .threat-section {
+      background: var(--bg-section);
+      padding: 120px 20px;
+    }
+    .stat-cards {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 20px;
+      margin-top: 48px;
+    }
+    .stat-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-xl);
+      padding: 32px;
+      transition: border-color 0.25s, transform 0.25s;
+    }
+    .stat-card:hover {
+      border-color: rgba(14,106,255,0.3);
+      transform: translateY(-4px);
+    }
+    .stat-card-icon {
+      width: 42px;
+      height: 42px;
+      border-radius: var(--radius-md);
+      background: rgba(14,106,255,0.12);
+      border: 1px solid rgba(14,106,255,0.25);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 20px;
+      margin-bottom: 20px;
+    }
+    .stat-card-title {
+      /* Heading 1/Bold: 22px, 600 */
+      font-size: 22px;
+      font-weight: 600;
+      color: var(--text-primary);
+      margin-bottom: 16px;
+    }
+    .stat-divider {
+      height: 1px;
+      background: var(--border-subtle);
+      margin: 16px 0;
+    }
+    .stat-number-row {
+      display: flex;
+      align-items: baseline;
+      gap: 10px;
+      margin-bottom: 8px;
+    }
+    .stat-number {
+      /* Display 3/Bold: 36px, 700 */
+      font-size: 36px;
+      font-weight: 700;
+      letter-spacing: -1px;
+    }
+    .stat-number.blue  { color: var(--accent-blue); }
+    .stat-number.red   { color: var(--accent-red); }
+    .stat-number-desc {
+      /* Caption 1/Medium: 12px, 500 */
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--text-secondary);
+      line-height: 1.4;
+    }
+    .stat-source {
+      /* Caption 2/Regular: 11px, 400 */
+      font-size: 11px;
+      font-weight: 400;
+      color: var(--text-muted);
+      margin-bottom: 16px;
+    }
+    .stat-card-body {
+      /* Body 2/Normal - Regular: 15px, 400 */
+      font-size: 15px;
+      font-weight: 400;
+      color: var(--text-secondary);
+      line-height: 1.65;
+    }
+
+    /* ─── 작동 방식 ─── */
+    .how-section {
+      background: var(--bg-section);
+      padding: 120px 20px;
+    }
+    .step-box {
+      background: var(--bg-card);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-xl);
+      padding: 48px;
+      margin-top: 60px;
+    }
+    .steps-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 0;
+    }
+    .step-item {
+      padding: 0 40px;
+      position: relative;
+    }
+    .step-item:not(:last-child)::after {
+      content: '';
+      position: absolute;
+      right: 0;
+      top: 0;
+      bottom: 0;
+      width: 1px;
+      background: var(--border-subtle);
+    }
+    .step-item:first-child { padding-left: 0; }
+    .step-item:last-child  { padding-right: 0; }
+    .step-number {
+      display: inline-block;
+      /* Caption 1/Medium: 12px, 500 */
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--accent-blue);
+      background: rgba(14,106,255,0.12);
+      border: 1px solid rgba(14,106,255,0.3);
+      padding: 3px 10px;
+      border-radius: 100px;
+      margin-bottom: 16px;
+    }
+    .step-title {
+      /* Heading 1/Bold: 22px, 600 */
+      font-size: 22px;
+      font-weight: 600;
+      color: var(--text-primary);
+      margin-bottom: 10px;
+    }
+    .step-desc {
+      /* Body 2/Normal - Regular: 15px, 400 */
+      font-size: 15px;
+      font-weight: 400;
+      color: var(--text-secondary);
+      margin-bottom: 24px;
+      line-height: 1.65;
+    }
+    .step-checklist {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .step-check-item {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      /* Body 2/Normal - Regular: 15px, 400 */
+      font-size: 15px;
+      font-weight: 400;
+      color: var(--text-secondary);
+    }
+    .step-check-item .ck {
+      width: 18px;
+      height: 18px;
+      background: rgba(14,106,255,0.15);
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--accent-blue);
+      font-size: 10px;
+      font-weight: 700;
+      flex-shrink: 0;
+    }
+
+    /* ─── 핵심 기능 ─── */
+    .features-section {
+      background: var(--bg-section);
+      padding: 120px 20px;
+    }
+    .feature-cards {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 20px;
+      margin-bottom: 20px;
+    }
+    .feature-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-xl);
+      padding: 32px;
+      transition: border-color 0.25s, transform 0.25s;
+    }
+    .feature-card:hover {
+      border-color: rgba(14,106,255,0.3);
+      transform: translateY(-4px);
+    }
+    .feature-card.highlighted {
+      border-color: rgba(14,106,255,0.5);
+      background: rgba(14,106,255,0.04);
+    }
+    .feature-card-top {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 20px;
+    }
+    .feature-icon {
+      width: 40px;
+      height: 40px;
+      border-radius: var(--radius-md);
+      background: rgba(255,255,255,0.06);
+      border: 1px solid var(--border-subtle);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 20px;
+    }
+    .feature-tag {
+      /* Caption 2/Regular: 11px, bold for tags */
+      font-size: 11px;
+      font-weight: 600;
+      padding: 4px 10px;
+      border-radius: 100px;
+    }
+    .tag-asm    { background: rgba(74,144,217,0.18); color: var(--accent-asm); border: 1px solid rgba(74,144,217,0.3); }
+    .tag-dark   { background: rgba(155,114,245,0.18); color: var(--accent-purple); border: 1px solid rgba(155,114,245,0.3); }
+    .tag-intel  { background: rgba(14,106,255,0.18); color: var(--accent-blue); border: 1px solid rgba(14,106,255,0.3); }
+    .feature-title {
+      /* Heading 1/Bold: 22px, 600 */
+      font-size: 22px;
+      font-weight: 600;
+      color: var(--text-primary);
+      margin-bottom: 10px;
+    }
+    .feature-desc {
+      /* Body 2/Normal - Regular: 15px, 400 */
+      font-size: 15px;
+      font-weight: 400;
+      color: var(--text-secondary);
+      line-height: 1.65;
+      margin-bottom: 20px;
+    }
+    .feature-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .feature-list-item {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      /* Body 2/Normal - Regular: 15px, 400 */
+      font-size: 15px;
+      font-weight: 400;
+      color: var(--text-secondary);
+    }
+    .feature-list-item .dot {
+      width: 5px;
+      height: 5px;
+      background: var(--accent-blue);
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
+
+    /* Demo Dashboard */
+    .demo-box {
+      background: var(--bg-card);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-lg);
+      overflow: hidden;
+    }
+    .demo-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 18px 28px;
+      border-bottom: 1px solid var(--border-subtle);
+    }
+    .demo-header-left h3 {
+      /* Label 1/Normal - Bold: 14px, 600 */
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--text-primary);
+    }
+    .demo-header-left p {
+      /* Caption 1/Medium: 12px, 500 */
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--text-secondary);
+    }
+    .btn-demo {
+      background: var(--bg-input);
+      border: 1px solid var(--border-subtle);
+      color: var(--text-light);
+      /* Caption 1/Medium: 12px, 500 */
+      font-size: 12px;
+      font-weight: 500;
+      padding: 8px 16px;
+      border-radius: var(--radius-md);
+      transition: border-color 0.2s;
+    }
+    .btn-demo:hover { border-color: var(--accent-blue); }
+    .demo-body { display: flex; }
+
+    /* Sidebar */
+    .demo-sidebar {
+      width: 160px;
+      flex-shrink: 0;
+      background: var(--bg-sidebar);
+      border-right: 1px solid var(--border-subtle);
+      padding: 16px 0;
+    }
+    .sidebar-link {
+      display: block;
+      padding: 8px 16px;
+      /* Label 1/Normal - Regular: 14px, 400 */
+      font-size: 14px;
+      font-weight: 400;
+      color: var(--text-secondary);
+      cursor: pointer;
+    }
+    .sidebar-link.active {
+      background: var(--bg-input);
+      border-left: 2px solid var(--accent-blue);
+      color: var(--accent-blue);
+    }
+
+    /* Dashboard content */
+    .demo-content { flex: 1; padding: 20px 24px; }
+    .demo-topbar {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 10px 0 16px;
+      border-bottom: 1px solid var(--border-subtle);
+      margin-bottom: 16px;
+      font-size: 12px;
+    }
+    .demo-topbar-logo { font-size: 13px; font-weight: 600; color: var(--text-primary); }
+    .demo-stat {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      color: var(--text-secondary);
+    }
+    .demo-stat span { color: var(--accent-blue); font-weight: 700; }
+    .demo-scanning {
+      margin-left: auto;
+      background: var(--accent-green);
+      color: #000;
+      font-size: 10px;
+      font-weight: 700;
+      padding: 3px 8px;
+      border-radius: var(--radius-sm);
+    }
+    .demo-section-title {
+      /* Caption 1/Medium: 12px, 500 */
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--text-secondary);
+      margin-bottom: 10px;
+    }
+    .demo-table {
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-md);
+      overflow: hidden;
+      margin-bottom: 20px;
+    }
+    .demo-table-header {
+      background: var(--bg-sidebar);
+      display: grid;
+      grid-template-columns: 100px 100px 1fr 80px;
+      gap: 12px;
+      padding: 8px 14px;
+      font-size: 11px;
+      color: var(--text-muted);
+    }
+    .demo-table-row {
+      display: grid;
+      grid-template-columns: 100px 100px 1fr 80px;
+      gap: 12px;
+      padding: 10px 14px;
+      font-size: 12px;
+      border-top: 1px solid var(--border-subtle);
+      align-items: center;
+    }
+    .severity-badge {
+      font-size: 10px;
+      font-weight: 700;
+      padding: 2px 7px;
+      border-radius: var(--radius-sm);
+    }
+    .sev-critical { background: var(--accent-red);    color: #fff; }
+    .sev-high     { background: var(--accent-orange);  color: #fff; }
+    .type-badge {
+      font-size: 10px;
+      font-weight: 600;
+      padding: 2px 7px;
+      border-radius: var(--radius-sm);
+    }
+    .type-darkweb { background: var(--accent-purple); color: #fff; }
+    .type-asm     { background: var(--accent-asm);    color: #fff; }
+    .demo-row-desc { color: var(--text-secondary); }
+    .btn-review {
+      background: var(--bg-input);
+      border: 1px solid var(--border-subtle);
+      color: var(--accent-blue);
+      font-size: 11px;
+      padding: 4px 10px;
+      border-radius: var(--radius-sm);
+    }
+    .asset-section { margin-top: 4px; }
+    .asset-cards {
+      display: flex;
+      gap: 10px;
+    }
+    .asset-card {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      background: var(--bg-input);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-md);
+      padding: 8px 14px;
+      font-size: 12px;
+      flex: 1;
+    }
+    .asset-grade {
+      font-size: 13px;
+      font-weight: 800;
+    }
+    .grade-f { color: var(--accent-red); }
+    .grade-d { color: var(--accent-orange); }
+    .grade-b { color: var(--accent-asm); }
+    .asset-domain { color: var(--text-secondary); }
+    .asset-count  { font-weight: 700; margin-left: auto; }
+
+    /* ─── 왜 Safe Intelligence ─── */
+    .why-section {
+      background: var(--bg-section);
+      padding: 120px 20px;
+    }
+    .benefit-cards {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 20px;
+      margin-top: 60px;
+    }
+    .benefit-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-xl);
+      padding: 32px;
+      transition: border-color 0.25s, transform 0.25s;
+    }
+    .benefit-card:hover {
+      border-color: rgba(14,106,255,0.3);
+      transform: translateY(-4px);
+    }
+    .benefit-icon {
+      width: 44px;
+      height: 44px;
+      border-radius: var(--radius-md);
+      background: rgba(255,255,255,0.06);
+      border: 1px solid var(--border-subtle);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 22px;
+      margin-bottom: 20px;
+    }
+    .benefit-title {
+      /* Heading 1/Bold: 22px, 600 */
+      font-size: 22px;
+      font-weight: 600;
+      color: var(--text-primary);
+      margin-bottom: 10px;
+    }
+    .benefit-desc {
+      /* Body 2/Normal - Regular: 15px, 400 */
+      font-size: 15px;
+      font-weight: 400;
+      color: var(--text-secondary);
+      line-height: 1.65;
+    }
+
+    /* ─── CTA ─── */
+    .cta-section {
+      background: var(--bg-section);
+      padding: 120px 20px;
+      text-align: center;
+    }
+    .cta-section .section-label { display: inline-block; margin-bottom: 24px; }
+    .cta-section .section-title { max-width: 640px; margin: 0 auto 20px; }
+    .cta-section .section-desc  { margin: 0 auto 44px; text-align: center; }
+    .btn-cta-large {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      background: var(--accent-blue);
+      color: #fff;
+      /* Body 1/Normal - Bold: 16px, 600 */
+      font-size: 16px;
+      font-weight: 600;
+      padding: 14px 32px;
+      border-radius: var(--radius-md);
+      margin-bottom: 24px;
+      transition: opacity 0.2s, transform 0.2s;
+    }
+    .btn-cta-large:hover { opacity: 0.9; transform: translateY(-2px); }
+    .cta-perks {
+      display: flex;
+      justify-content: center;
+      gap: 24px;
+      flex-wrap: wrap;
+    }
+    .cta-perk {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      /* Caption 1/Medium: 12px, 500 */
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--text-secondary);
+    }
+    .cta-perk .ck {
+      width: 18px;
+      height: 18px;
+      background: rgba(14,106,255,0.15);
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--accent-blue);
+      font-size: 10px;
+      font-weight: 700;
+    }
+
+    /* ─── FOOTER ─── */
+    footer {
+      background: var(--bg-base);
+      border-top: 1px solid var(--border-subtle);
+      padding: 28px 20px;
+    }
+    .footer-inner {
+      max-width: var(--max-w);
+      margin: 0 auto;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 20px;
+      flex-wrap: wrap;
+    }
+    .footer-logo {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      /* Label 1/Normal - Bold: 14px, 600 */
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--text-primary);
+    }
+    .footer-logo-icon {
+      width: 26px;
+      height: 26px;
+      background: var(--accent-blue);
+      border-radius: 6px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 13px;
+    }
+    .footer-links {
+      display: flex;
+      gap: 28px;
+    }
+    .footer-links a {
+      /* Caption 1/Medium: 12px, 500 */
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--text-secondary);
+      transition: color 0.2s;
+    }
+    .footer-links a:hover { color: var(--text-primary); }
+    .footer-copy {
+      /* Caption 2/Regular: 11px, 400 */
+      font-size: 11px;
+      font-weight: 400;
+      color: var(--text-muted);
+    }
+
+    /* ─── MODAL ─── */
+    .modal-overlay {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,0.7);
+      z-index: 200;
+      align-items: center;
+      justify-content: center;
+    }
+    .modal-overlay.open { display: flex; }
+    .modal {
+      background: var(--bg-card);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-lg);
+      padding: 36px;
+      width: 100%;
+      max-width: 480px;
+      position: relative;
+    }
+    .modal-header {
+      margin-bottom: 8px;
+    }
+    .modal-title {
+      /* Heading 2/Bold: 20px, 700 */
+      font-size: 20px;
+      font-weight: 700;
+      color: var(--text-primary);
+    }
+    .modal-subtitle {
+      /* Caption 1/Medium: 12px, 500 */
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--text-secondary);
+      margin-bottom: 24px;
+    }
+    .modal-close {
+      position: absolute;
+      top: 20px;
+      right: 20px;
+      background: none;
+      color: var(--text-secondary);
+      font-size: 18px;
+    }
+    .form-group { margin-bottom: 16px; }
+    .form-label {
+      display: block;
+      /* Caption 1/Medium: 12px, 500 */
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--text-secondary);
+      margin-bottom: 6px;
+    }
+    .form-input, .form-textarea {
+      width: 100%;
+      background: var(--bg-input);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-md);
+      padding: 10px 14px;
+      color: var(--text-muted);
+      /* Label 1/Normal - Regular: 14px, 400 */
+      font-size: 14px;
+      font-weight: 400;
+      font-family: inherit;
+      outline: none;
+    }
+    .form-input::placeholder, .form-textarea::placeholder { color: var(--text-muted); }
+    .form-input:focus, .form-textarea:focus {
+      border-color: var(--accent-blue);
+      color: var(--text-primary);
+    }
+    .form-textarea { resize: vertical; min-height: 90px; }
+    .modal-actions {
+      display: flex;
+      gap: 10px;
+      margin-top: 24px;
+      border-top: 1px solid var(--border-subtle);
+      padding-top: 20px;
+    }
+    .btn-cancel {
+      flex: 1;
+      background: none;
+      border: 1px solid var(--border-subtle);
+      color: var(--text-secondary);
+      /* Label 1/Normal - Medium: 14px, 500 */
+      font-size: 14px;
+      font-weight: 500;
+      padding: 10px;
+      border-radius: var(--radius-md);
+    }
+    .btn-submit {
+      flex: 2;
+      background: var(--accent-blue);
+      color: #fff;
+      /* Label 1/Normal - Bold: 14px, 600 */
+      font-size: 14px;
+      font-weight: 600;
+      padding: 10px;
+      border-radius: var(--radius-md);
+    }
+
+    /* ─── TOAST ─── */
+    .toast {
+      display: none;
+      position: fixed;
+      bottom: 28px;
+      right: 28px;
+      z-index: 300;
+      background: var(--bg-card);
+      border: 1px solid var(--accent-green);
+      border-radius: var(--radius-lg);
+      padding: 16px 20px;
+      min-width: 260px;
+    }
+    .toast.show { display: flex; align-items: flex-start; gap: 12px; }
+    .toast-icon { color: var(--accent-green); font-size: 16px; margin-top: 2px; }
+    .toast-title { /* Label 1/Normal - Bold: 14px, 600 */ font-size: 14px; font-weight: 600; color: var(--text-primary); }
+    .toast-desc  { /* Caption 1/Medium: 12px, 500 */ font-size: 12px; font-weight: 500; color: var(--text-secondary); margin-top: 2px; }
+
+    /* ─── Responsive ─── */
+    @media (max-width: 1024px) {
+      nav { width: calc(100% - 40px); top: 12px; }
+      .hero h1            { font-size: 44px; letter-spacing: -0.5px; }
+      .section-title      { font-size: 34px; }
+      .stat-cards         { grid-template-columns: 1fr; }
+      .feature-cards      { grid-template-columns: 1fr; }
+      .benefit-cards      { grid-template-columns: repeat(2, 1fr); }
+      .steps-grid         { grid-template-columns: 1fr; }
+      .step-item::after   { display: none; }
+      .step-item          { padding: 0 0 32px; border-bottom: 1px solid var(--border-subtle); }
+      .step-item:last-child { border-bottom: none; padding-bottom: 0; }
+      .demo-topbar        { flex-wrap: wrap; }
+    }
+    @media (max-width: 640px) {
+      nav { width: calc(100% - 24px); top: 10px; border-radius: var(--radius-lg); }
+      .hero h1       { font-size: 32px; letter-spacing: -0.5px; }
+      .section-title { font-size: 26px; }
+      .nav-links     { display: none; }
+      .hero-cta-row  { flex-direction: column; width: 100%; }
+      .btn-hero-primary, .btn-hero-secondary { width: 100%; justify-content: center; }
+      .benefit-cards { grid-template-columns: 1fr; }
+      .footer-inner  { flex-direction: column; align-items: flex-start; }
+      .asset-cards   { flex-direction: column; }
+      .demo-body     { flex-direction: column; }
+      .demo-sidebar  { width: 100%; }
+    }
+  </style>
+</head>
+<body>
+
+<!-- ═══ NAV ═══ -->
+<nav>
+  <div class="nav-inner">
+    <a href="#" class="nav-logo">
+      <div class="nav-logo-icon">🛡</div>
+      SafeIntelligence
+    </a>
+    <div class="nav-links">
+      <a href="#threat">위협 현황</a>
+      <a href="#how">작동 방식</a>
+      <a href="#features">핵심 기능</a>
+      <a href="#start">시작하기</a>
+    </div>
+    <div class="nav-cta">
+      <button class="btn-primary" onclick="openModal()">도입 문의하기</button>
+    </div>
+  </div>
+</nav>
+
+<!-- ═══ HERO ═══ -->
+<section class="hero">
+  <!-- Canvas 배경 -->
+  <div class="hero-bg">
+    <canvas id="hero-canvas"></canvas>
+  </div>
+  <div class="hero-inner">
+    <!-- 태그라인 배지 -->
+    <div class="hero-badge">
+      <span class="dot"></span>
+      외부 공격 표면 관리 · 다크웹 유출 탐지
+    </div>
+
+    <!-- 헤드라인 -->
+    <h1>해커는 이미 우리 도메인을<br>스캔했을 수도 있습니다</h1>
+
+    <!-- 설명 -->
+    <p class="hero-desc">
+      조직도 모르는 열린 포트, 패치되지 않은 CVE 취약점, 다크웹에 유출된 임직원 계정<br>
+      지금 바로 우리 도메인의 노출 현황을 확인하세요.
+    </p>
+
+    <!-- CTA 버튼 행 -->
+    <div class="hero-cta-row">
+      <a href="#start" class="btn-hero-primary">무료로 스캔하기 ↗</a>
+      <button class="btn-hero-secondary" onclick="document.getElementById('threat').scrollIntoView({behavior:'smooth'})">위협 현황 보기</button>
+    </div>
+
+    <!-- LIVE 상태 + 캡슐형 이메일 폼 -->
+    <div class="hero-footer">
+      <div class="hero-status">
+        <div class="hero-live-badge">
+          <span class="hero-live-dot"></span>
+          <span>LIVE</span>
+        </div>
+        <span>우리 도메인 노출 현황 확인</span>
+      </div>
+      <div class="hero-pill">
+        <input type="email" placeholder="work@company.com" />
+        <button class="hero-pill-btn">인증코드 발송</button>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ═══ 위협 현황 ═══ -->
+<section class="threat-section sparkle-wrap" id="threat">
+  <canvas class="section-sparkle"></canvas>
+  <div class="container">
+    <div class="section-header">
+      <div class="section-label">위협 현황</div>
+      <div class="section-subtitle">지금 이 순간에도 벌어지고 있을 수 있는 일들</div>
+      <h2 class="section-title">조직도 모르는 사이 이미 시작됐을 수 있습니다</h2>
+      <p class="section-desc">해커는 24시간 자동화된 도구로 조직의 취약점을 스캔합니다. 전담 보안팀이 없다면, 조직의 노출 현황을 파악하고 있는 사람은 아무도 없을 수 있습니다.</p>
+    </div>
+    <div class="stat-cards">
+      <!-- Card 1 -->
+      <div class="stat-card">
+        <div class="stat-card-icon">⚠</div>
+        <div class="stat-card-title">방치된 서버 · 포트</div>
+        <div class="stat-divider"></div>
+        <div class="stat-number-row">
+          <span class="stat-number blue">4배</span>
+          <span class="stat-number-desc">대기업 대비 SMB가<br>더 많이 공격받는 비율</span>
+        </div>
+        <div class="stat-source">Verizon DBIR 2025</div>
+        <div class="stat-divider"></div>
+        <div class="stat-card-body">개발 중 열어둔 포트, 관리 안 된 서브도메인이 공격 진입점이 됩니다.</div>
+      </div>
+      <!-- Card 2 -->
+      <div class="stat-card">
+        <div class="stat-card-icon">🔓</div>
+        <div class="stat-card-title">다크웹 임직원 계정 유출</div>
+        <div class="stat-divider"></div>
+        <div class="stat-number-row">
+          <span class="stat-number blue">77%</span>
+          <span class="stat-number-desc">웹 앱 공격이 탈취된<br>인증정보로 발생</span>
+        </div>
+        <div class="stat-source">Verizon DBIR 2024</div>
+        <div class="stat-divider"></div>
+        <div class="stat-card-body">임직원 이메일·비밀번호가 이미 다크웹에서 거래되고 있어도 절대 알 수 없습니다.</div>
+      </div>
+      <!-- Card 3 -->
+      <div class="stat-card">
+        <div class="stat-card-icon">🕳</div>
+        <div class="stat-card-title">침해 사고, 조직은 모르고 있습니다</div>
+        <div class="stat-divider"></div>
+        <div class="stat-number-row">
+          <span class="stat-number red">241일</span>
+          <span class="stat-number-desc">침해 후 발견까지<br>평균 소요 기간</span>
+        </div>
+        <div class="stat-source">IBM Cost of a Data Breach 2024</div>
+        <div class="stat-divider"></div>
+        <div class="stat-card-body">평균적으로 침해 사고는 241일간 발견되지 않습니다. 지금 이 순간, 조직 내에서도 벌어지고 있을 수 있습니다.</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ═══ 작동 방식 ═══ -->
+<section class="how-section sparkle-wrap" id="how">
+  <canvas class="section-sparkle"></canvas>
+  <div class="container">
+    <div class="section-header">
+      <div class="section-label">작동 방식</div>
+      <h2 class="section-title">등록만 하세요. 위협은 저희가 찾습니다.</h2>
+      <p class="section-desc">복잡한 설정 없이, 도메인 하나로 시작합니다.</p>
+    </div>
+    <div class="step-box">
+      <div class="steps-grid">
+        <div class="step-item">
+          <div class="step-number">STEP 01</div>
+          <div class="step-title">워크스페이스 생성</div>
+          <div class="step-desc">회사 계정을 만들고 모니터링할 도메인을 등록합니다.</div>
+          <div class="step-checklist">
+            <div class="step-check-item"><span class="ck">✓</span> 워크스페이스 생성</div>
+            <div class="step-check-item"><span class="ck">✓</span> 팀원 초대</div>
+            <div class="step-check-item"><span class="ck">✓</span> 도메인 등록</div>
+          </div>
+        </div>
+        <div class="step-item">
+          <div class="step-number">STEP 02</div>
+          <div class="step-title">자동 탐지 시작</div>
+          <div class="step-desc">서브도메인·포트·CVE·다크웹 유출을 동시에 자동 스캔합니다.</div>
+          <div class="step-checklist">
+            <div class="step-check-item"><span class="ck">✓</span> 서브도메인 자동탐색</div>
+            <div class="step-check-item"><span class="ck">✓</span> 포트 &amp; CVE 스캔</div>
+            <div class="step-check-item"><span class="ck">✓</span> 다크웹 검색</div>
+          </div>
+        </div>
+        <div class="step-item">
+          <div class="step-number">STEP 03</div>
+          <div class="step-title">리스크 확인 &amp; 해결</div>
+          <div class="step-desc">발견된 위협을 대시보드에서 확인하고 담당자가 직접 조치합니다.</div>
+          <div class="step-checklist">
+            <div class="step-check-item"><span class="ck">✓</span> 위험 우선순위 분류</div>
+            <div class="step-check-item"><span class="ck">✓</span> 해결 현황 트래킹</div>
+            <div class="step-check-item"><span class="ck">✓</span> 지속적 모니터링</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ═══ 핵심 기능 ═══ -->
+<section class="features-section sparkle-wrap" id="features">
+  <canvas class="section-sparkle"></canvas>
+  <div class="container">
+    <div class="section-header">
+      <div class="section-label">핵심 기능</div>
+      <h2 class="section-title">조직이 지금 당장 봐야 할 위협 정보만 골라서 드립니다</h2>
+      <p class="section-desc">외부에 흩어진 위협 데이터를 수집·정제해 조직이 바로 행동할 수 있는 인텔리전스로 제공합니다.</p>
+    </div>
+
+    <div class="feature-cards">
+      <!-- ASM -->
+      <div class="feature-card">
+        <div class="feature-card-top">
+          <span class="feature-icon">🗺</span>
+          <span class="feature-tag tag-asm">Attack Surface</span>
+        </div>
+        <div class="feature-title">공격 표면 현황</div>
+        <div class="feature-desc">조직 도메인 기준으로 외부에 노출된 서브도메인, 열린 포트, CVE 취약점을 한눈에 파악합니다.</div>
+        <div class="feature-list">
+          <div class="feature-list-item"><span class="dot">·</span> 서브도메인 자동 탐색</div>
+          <div class="feature-list-item"><span class="dot">·</span> 개방 포트 목록</div>
+          <div class="feature-list-item"><span class="dot">·</span> CVE 취약점 매핑</div>
+        </div>
+      </div>
+      <!-- Dark Web -->
+      <div class="feature-card">
+        <div class="feature-card-top">
+          <span class="feature-icon">🌑</span>
+          <span class="feature-tag tag-dark">Dark Web</span>
+        </div>
+        <div class="feature-title">유출 계정 목록</div>
+        <div class="feature-desc">다크웹 마켓, 포럼, 텔레그램 채널을 24시간 모니터링합니다.</div>
+        <div class="feature-list">
+          <div class="feature-list-item"><span class="dot">·</span> 임직원 계정 유출 탐지</div>
+          <div class="feature-list-item"><span class="dot">·</span> 내부 문서 노출 감지</div>
+          <div class="feature-list-item"><span class="dot">·</span> 다크웹 도메인 언급</div>
+        </div>
+      </div>
+      <!-- Intelligence -->
+      <div class="feature-card highlighted">
+        <div class="feature-card-top">
+          <span class="feature-icon">⚡</span>
+          <span class="feature-tag tag-intel">Intelligence</span>
+        </div>
+        <div class="feature-title">즉시 조치 항목</div>
+        <div class="feature-desc">수집된 모든 위협 데이터를 교차 분석해 지금 당장 행동해야 할 항목만 위험도 순으로 정렬합니다.</div>
+        <div class="feature-list">
+          <div class="feature-list-item"><span class="dot">·</span> 위험도 기준 우선순위</div>
+          <div class="feature-list-item"><span class="dot">·</span> AI 조치 가이드</div>
+          <div class="feature-list-item"><span class="dot">·</span> 해결 현황 트래킹</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Demo Dashboard -->
+    <div class="demo-box">
+      <div class="demo-header">
+        <div class="demo-header-left">
+          <h3>실제 대시보드를 미리 확인해보세요</h3>
+          <p>무엇을 먼저 해야 할지, 로그인하는 순간 바로 보입니다.</p>
+        </div>
+        <button class="btn-demo">▶ 스캔 시뮬레이션 실행</button>
+      </div>
+      <div class="demo-body">
+        <!-- Sidebar -->
+        <div class="demo-sidebar">
+          <div class="sidebar-link" style="color: var(--text-muted); font-size:12px; padding: 8px 16px;">분석</div>
+          <div class="sidebar-link active">📊 인텔리전스 요약</div>
+          <div class="sidebar-link">🌐 도메인</div>
+          <div class="sidebar-link">🔍 Findings</div>
+          <div class="sidebar-link" style="color: var(--text-muted); font-size:12px; padding: 8px 16px;">다크웹</div>
+          <div class="sidebar-link">⚠ 위험 계정 관리</div>
+          <div class="sidebar-link">📄 유출 문서</div>
+          <div class="sidebar-link">📡 신호 탐색</div>
+        </div>
+        <!-- Content -->
+        <div class="demo-content">
+          <div class="demo-topbar">
+            <span class="demo-topbar-logo">Safe Intelligence</span>
+            <div class="demo-stat">Findings <span>0</span></div>
+            <div class="demo-stat">CVE <span>0</span></div>
+            <div class="demo-stat">유출계정 <span>0</span></div>
+            <div class="demo-stat">도메인 <span>0</span></div>
+            <span class="demo-scanning">SCANNING...</span>
+          </div>
+
+          <div class="demo-section-title">01 즉시 조치 항목</div>
+          <div class="demo-table">
+            <div class="demo-table-header">
+              <span>위험등급</span><span>타입</span><span>설명</span><span>액션</span>
+            </div>
+            <div class="demo-table-row">
+              <span><span class="severity-badge sev-critical">CRITICAL</span></span>
+              <span><span class="type-badge type-darkweb">Darkweb</span></span>
+              <span class="demo-row-desc">자격증명 유출 j***@example.com</span>
+              <button class="btn-review">검토→</button>
+            </div>
+            <div class="demo-table-row">
+              <span><span class="severity-badge sev-critical">CRITICAL</span></span>
+              <span><span class="type-badge type-darkweb">Darkweb</span></span>
+              <span class="demo-row-desc">자격증명 유출 a***@example.com</span>
+              <button class="btn-review">검토→</button>
+            </div>
+            <div class="demo-table-row">
+              <span><span class="severity-badge sev-high">HIGH</span></span>
+              <span><span class="type-badge type-asm">ASM</span></span>
+              <span class="demo-row-desc">Apache httpd CVE-2024-38476</span>
+              <button class="btn-review">검토→</button>
+            </div>
+            <div class="demo-table-row">
+              <span><span class="severity-badge sev-high">HIGH</span></span>
+              <span><span class="type-badge type-asm">ASM</span></span>
+              <span class="demo-row-desc">Port 8080 노출 (dev.example.com)</span>
+              <button class="btn-review">검토→</button>
+            </div>
+          </div>
+
+          <div class="asset-section">
+            <div class="demo-section-title">02 자산 노출 현황</div>
+            <div class="asset-cards">
+              <div class="asset-card">
+                <span class="asset-grade grade-f">F</span>
+                <span class="asset-domain">example.com</span>
+                <span class="asset-count" style="color: var(--accent-red);">14</span>
+              </div>
+              <div class="asset-card">
+                <span class="asset-grade grade-d">D</span>
+                <span class="asset-domain">api.example.com</span>
+                <span class="asset-count" style="color: var(--accent-orange);">8</span>
+              </div>
+              <div class="asset-card">
+                <span class="asset-grade grade-b">B</span>
+                <span class="asset-domain">www.example.com</span>
+                <span class="asset-count" style="color: var(--accent-yellow);">2</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ═══ 왜 Safe Intelligence ═══ -->
+<section class="why-section sparkle-wrap" id="start">
+  <canvas class="section-sparkle"></canvas>
+  <div class="container">
+    <div class="section-header">
+      <div class="section-label">시작하기</div>
+      <h2 class="section-title">왜 Safe Intelligence여야 하는가?</h2>
+    </div>
+    <div class="benefit-cards">
+      <div class="benefit-card">
+        <div class="benefit-icon">⚡</div>
+        <div class="benefit-title">5분 안에 시작</div>
+        <div class="benefit-desc">에이전트 설치 불필요. 도메인 입력만으로 즉시 스캔이 시작됩니다.</div>
+      </div>
+      <div class="benefit-card">
+        <div class="benefit-icon">💰</div>
+        <div class="benefit-title">합리적인 비용</div>
+        <div class="benefit-desc">전담 보안팀 고용 대비 수십 분의 일 비용으로 동급 수준의 모니터링이 가능합니다.</div>
+      </div>
+      <div class="benefit-card">
+        <div class="benefit-icon">🎯</div>
+        <div class="benefit-title">전문 지식 불필요</div>
+        <div class="benefit-desc">발견된 위험은 쉬운 언어로 설명되고, 해결 방법도 가이드합니다.</div>
+      </div>
+      <div class="benefit-card">
+        <div class="benefit-icon">🔄</div>
+        <div class="benefit-title">24/7 자동 모니터링</div>
+        <div class="benefit-desc">한 번 설정하면 새로운 위협을 자동으로 감지합니다.</div>
+      </div>
+      <div class="benefit-card">
+        <div class="benefit-icon">👥</div>
+        <div class="benefit-title">팀 협업 지원</div>
+        <div class="benefit-desc">여러 관리자를 초대하고, 발견된 위협을 담당자에게 직접 할당합니다.</div>
+      </div>
+      <div class="benefit-card">
+        <div class="benefit-icon">📈</div>
+        <div class="benefit-title">성장에 맞게 확장</div>
+        <div class="benefit-desc">도메인과 팀이 늘어나도 유연하게 대응합니다.</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ═══ CTA ═══ -->
+<section class="cta-section sparkle-wrap">
+  <canvas class="section-sparkle"></canvas>
+  <div class="container">
+    <div class="section-label">지금 시작하세요</div>
+    <h2 class="section-title">복잡한 설정 없이 도메인 등록만으로 보안 점검을 시작하세요</h2>
+    <p class="section-desc">무료로 스캔하고, 결과를 확인한 뒤 결정하세요.<br>지금 등록하면 5분 안에 결과를 볼 수 있습니다.</p>
+    <a href="#" class="btn-cta-large">무료로 스캔하기</a>
+    <div class="cta-perks">
+      <div class="cta-perk"><span class="ck">✓</span> 신용카드 불필요</div>
+      <div class="cta-perk"><span class="ck">✓</span> 설치 없음</div>
+      <div class="cta-perk"><span class="ck">✓</span> 5분이면 첫 결과</div>
+    </div>
+  </div>
+</section>
+
+<!-- ═══ FOOTER ═══ -->
+<footer>
+  <div class="footer-inner">
+    <div class="footer-logo">
+      <div class="footer-logo-icon">🛡</div>
+      SafeIntelligence
+    </div>
+    <div class="footer-links">
+      <a href="#">이용약관</a>
+      <a href="#">개인정보처리방침</a>
+      <a href="#">문의하기</a>
+    </div>
+    <div class="footer-copy">© 2025 Safe Intelligence</div>
+  </div>
+</footer>
+
+<!-- ═══ MODAL ═══ -->
+<div class="modal-overlay" id="modal">
+  <div class="modal">
+    <div class="modal-header">
+      <div class="modal-title">도입 문의하기</div>
+    </div>
+    <div class="modal-subtitle">담당자 확인 후 영업일 1~2일 내 연락드립니다</div>
+    <button class="modal-close" onclick="closeModal()">✕</button>
+
+    <div class="form-group">
+      <label class="form-label">회사명 *</label>
+      <input class="form-input" type="text" placeholder="(주)회사명" />
+    </div>
+    <div class="form-group">
+      <label class="form-label">담당자 이름 *</label>
+      <input class="form-input" type="text" placeholder="홍길동" />
+    </div>
+    <div class="form-group">
+      <label class="form-label">전화번호 *</label>
+      <input class="form-input" type="tel" placeholder="010-0000-0000" />
+    </div>
+    <div class="form-group">
+      <label class="form-label">이메일 *</label>
+      <input class="form-input" type="email" placeholder="work@company.com" />
+    </div>
+    <div class="form-group">
+      <label class="form-label">추가 문의사항</label>
+      <textarea class="form-textarea" placeholder="궁금한 점을 자유롭게 입력해주세요."></textarea>
+    </div>
+
+    <div class="modal-actions">
+      <button class="btn-cancel" onclick="closeModal()">취소</button>
+      <button class="btn-submit" onclick="submitForm()">확인</button>
+    </div>
+  </div>
+</div>
+
+<!-- ═══ TOAST ═══ -->
+<div class="toast" id="toast">
+  <div class="toast-icon">✓</div>
+  <div>
+    <div class="toast-title">문의가 접수되었습니다</div>
+    <div class="toast-desc">담당자 확인 후 영업일 1~2일 내에 연락드리겠습니다.</div>
+  </div>
+</div>
+
+<script>
+  function openModal() {
+    document.getElementById('modal').classList.add('open');
+  }
+  function closeModal() {
+    document.getElementById('modal').classList.remove('open');
+  }
+  function submitForm() {
+    closeModal();
+    const toast = document.getElementById('toast');
+    toast.classList.add('show');
+    setTimeout(() => toast.classList.remove('show'), 4000);
+  }
+  // Close modal on overlay click
+  document.getElementById('modal').addEventListener('click', function(e) {
+    if (e.target === this) closeModal();
+  });
+</script>
+
+<script>
+/* ── Section Sparkle (각 섹션 내부 캔버스) ── */
+(function () {
+  function initSparkle(canvas) {
+    const ctx = canvas.getContext('2d');
+    let W, H, stars = [], raf, frame = 0;
+
+    function resize() {
+      W = canvas.width  = canvas.offsetWidth;
+      H = canvas.height = canvas.offsetHeight;
+      stars = [];
+      const count = Math.min(Math.floor(W * H / 3800), 180);
+      for (let i = 0; i < count; i++) {
+        stars.push({
+          x:     Math.random() * W,
+          y:     Math.random() * H,
+          r:     Math.random() * 1.1 + 0.2,
+          base:  Math.random() * 0.5 + 0.1,
+          phase: Math.random() * Math.PI * 2,
+          speed: Math.random() * 0.6 + 0.25,
+        });
+      }
+    }
+
+    function render() {
+      frame++;
+      ctx.clearRect(0, 0, W, H);
+      const t = frame * 0.016;
+      for (const s of stars) {
+        const a = s.base * (0.45 + 0.55 * Math.sin(t * s.speed + s.phase));
+        ctx.beginPath();
+        ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+        ctx.fillStyle = `rgba(200,220,255,${a.toFixed(3)})`;
+        ctx.fill();
+      }
+      raf = requestAnimationFrame(render);
+    }
+
+    // IntersectionObserver: 뷰포트 진입 시만 렌더
+    const io = new IntersectionObserver(entries => {
+      entries.forEach(e => {
+        if (e.isIntersecting) {
+          if (!raf) { resize(); render(); }
+        } else {
+          cancelAnimationFrame(raf);
+          raf = null;
+        }
+      });
+    }, { threshold: 0.01 });
+    io.observe(canvas.closest('section'));
+
+    window.addEventListener('resize', () => {
+      cancelAnimationFrame(raf);
+      raf = null;
+      resize();
+      render();
+    });
+  }
+
+  document.querySelectorAll('.section-sparkle').forEach(initSparkle);
+})();
+
+/* ── Hero Background: Blue Light Burst + Stars ── */
+(function () {
+  const canvas = document.getElementById('hero-canvas');
+  if (!canvas) return;
+  const ctx = canvas.getContext('2d');
+  let W, H, raf, t = 0;
+  let stars = [];
+
+  /* ── resize ── */
+  function resize() {
+    const section = canvas.closest('section');
+    W = canvas.width  = section.offsetWidth;
+    H = canvas.height = section.offsetHeight;
+    initStars();
+  }
+
+  /* ── stars ── */
+  function initStars() {
+    const count = Math.min(Math.floor(W * H / 4500), 220);
+    stars = Array.from({ length: count }, () => ({
+      x:     Math.random() * W,
+      y:     Math.random() * H * 0.85,        // stars only in upper area
+      r:     Math.random() * 1.0 + 0.2,
+      alpha: Math.random() * 0.55 + 0.08,
+      phase: Math.random() * Math.PI * 2,
+      speed: Math.random() * 0.6 + 0.3,
+    }));
+  }
+
+  /* ── draw stars ── */
+  function drawStars() {
+    stars.forEach(s => {
+      const a = s.alpha * (0.45 + 0.55 * Math.sin(t * s.speed + s.phase));
+      ctx.beginPath();
+      ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+      ctx.fillStyle = `rgba(200,220,255,${a})`;
+      ctx.fill();
+    });
+  }
+
+  /* ── draw the light burst ── */
+  function drawLightBurst() {
+    const cx  = W / 2;
+    const cy  = H;                       // anchor at very bottom
+    const breathe = 1 + 0.04 * Math.sin(t * 0.7);  // subtle pulse
+
+    // ─ 1. Horizon glow bar (horizontal spread at bottom) ─
+    const hg = ctx.createLinearGradient(cx - W * 0.55, cy, cx + W * 0.55, cy);
+    hg.addColorStop(0,    'rgba(0,30,80,0)');
+    hg.addColorStop(0.3,  'rgba(0,80,200,0.12)');
+    hg.addColorStop(0.5,  'rgba(30,140,255,0.35)');
+    hg.addColorStop(0.7,  'rgba(0,80,200,0.12)');
+    hg.addColorStop(1,    'rgba(0,30,80,0)');
+    ctx.fillStyle = hg;
+    ctx.fillRect(0, cy - 6 * breathe, W, 12 * breathe);
+
+    // ─ 2. Outer wide blue cone ─
+    const outerR = Math.min(W, H) * 1.05 * breathe;
+    const outer  = ctx.createRadialGradient(cx, cy, 0, cx, cy, outerR);
+    outer.addColorStop(0,    'rgba(14,106,255,0.22)');
+    outer.addColorStop(0.25, 'rgba(14,80,230,0.12)');
+    outer.addColorStop(0.55, 'rgba(0,40,140,0.06)');
+    outer.addColorStop(1,    'rgba(0,0,0,0)');
+    ctx.fillStyle = outer;
+    ctx.beginPath();
+    ctx.arc(cx, cy, outerR, 0, Math.PI * 2);
+    ctx.fill();
+
+    // ─ 3. Mid blue-white volumetric column ─
+    const midR = Math.min(W * 0.38, H * 0.62) * breathe;
+    const mid  = ctx.createRadialGradient(cx, cy, 0, cx, cy, midR);
+    mid.addColorStop(0,    'rgba(120,190,255,0.50)');
+    mid.addColorStop(0.18, 'rgba(60,150,255,0.32)');
+    mid.addColorStop(0.45, 'rgba(14,106,255,0.18)');
+    mid.addColorStop(0.75, 'rgba(0,50,180,0.07)');
+    mid.addColorStop(1,    'rgba(0,0,0,0)');
+    ctx.fillStyle = mid;
+    ctx.beginPath();
+    ctx.arc(cx, cy, midR, 0, Math.PI * 2);
+    ctx.fill();
+
+    // ─ 4. Bright white-blue core ─
+    const coreR = Math.min(W * 0.10, H * 0.18) * breathe;
+    const core  = ctx.createRadialGradient(cx, cy, 0, cx, cy, coreR);
+    core.addColorStop(0,    'rgba(255,255,255,0.95)');
+    core.addColorStop(0.08, 'rgba(220,240,255,0.80)');
+    core.addColorStop(0.25, 'rgba(100,190,255,0.55)');
+    core.addColorStop(0.55, 'rgba(30,120,255,0.20)');
+    core.addColorStop(1,    'rgba(0,0,0,0)');
+    ctx.fillStyle = core;
+    ctx.beginPath();
+    ctx.arc(cx, cy, coreR, 0, Math.PI * 2);
+    ctx.fill();
+
+    // ─ 5. Atmospheric fog wisps (animated) ─
+    for (let i = 0; i < 3; i++) {
+      const wobble = Math.sin(t * 0.4 + i * 2.1) * W * 0.04;
+      const fogCx  = cx + wobble;
+      const fogCy  = cy - H * (0.10 + i * 0.07);
+      const fogR   = (W * 0.22 - i * W * 0.04) * breathe;
+      const fogA   = (0.07 - i * 0.018) * (0.8 + 0.2 * Math.sin(t * 0.5 + i));
+      const fog    = ctx.createRadialGradient(fogCx, fogCy, 0, fogCx, fogCy, fogR);
+      fog.addColorStop(0,   `rgba(80,160,255,${fogA})`);
+      fog.addColorStop(0.5, `rgba(40,100,220,${fogA * 0.4})`);
+      fog.addColorStop(1,   'rgba(0,0,0,0)');
+      ctx.fillStyle = fog;
+      ctx.beginPath();
+      ctx.ellipse(fogCx, fogCy, fogR * 1.6, fogR * 0.7, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  /* ── top-to-bottom dark vignette (keeps top pure dark) ── */
+  function drawVignette() {
+    const vig = ctx.createLinearGradient(0, 0, 0, H);
+    vig.addColorStop(0,    'rgba(8,12,20,0.92)');
+    vig.addColorStop(0.42, 'rgba(8,12,20,0.30)');
+    vig.addColorStop(0.68, 'rgba(8,12,20,0.0)');
+    vig.addColorStop(1,    'rgba(0,0,0,0)');
+    ctx.fillStyle = vig;
+    ctx.fillRect(0, 0, W, H);
+  }
+
+  /* ── side vignette ── */
+  function drawSideVignette() {
+    ['left', 'right'].forEach(side => {
+      const sv = ctx.createLinearGradient(
+        side === 'left' ? 0 : W, 0,
+        side === 'left' ? W * 0.18 : W * 0.82, 0
+      );
+      sv.addColorStop(0, 'rgba(8,12,20,0.75)');
+      sv.addColorStop(1, 'rgba(8,12,20,0)');
+      ctx.fillStyle = sv;
+      ctx.fillRect(0, 0, W, H);
+    });
+  }
+
+  /* ── render loop ── */
+  function render() {
+    t += 0.016;
+
+    // base background
+    ctx.fillStyle = '#080c14';
+    ctx.fillRect(0, 0, W, H);
+
+    drawStars();
+    drawLightBurst();
+    drawVignette();
+    drawSideVignette();
+
+    raf = requestAnimationFrame(render);
+  }
+
+  window.addEventListener('resize', () => {
+    cancelAnimationFrame(raf);
+    resize();
+    render();
+  });
+
+  resize();
+  render();
+})();
+</script>
+</body>
+</html>
